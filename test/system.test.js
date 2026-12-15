@@ -5,7 +5,8 @@ import { initialSystem, readSystem, writeSystem, currentTable, initSystem, chang
   encodeCurrent, decodeCurrent, bindSystemConversion } from '../js/system.js';
 import { MORSE_TABLE } from '../js/morseMap.js';
 import { WABUN_TABLE, WABUN_SAMPLES } from '../js/wabunMap.js';
-import { settings, el, renderResult, bindConvertHint } from '../js/utils.js';
+import { settings, el, renderResult, bindConvertHint, playbackRows } from '../js/utils.js';
+import { timeline } from '../js/morseCodec.js';
 import { DICTIONARIES, setLang } from '../js/messages.js';
 import { applyLanguage, setMessage } from '../js/i18n.js';
 import { createTreeView, changeKinds } from '../js/treeRenderer.js';
@@ -497,6 +498,49 @@ test('editing after an error clears it and asks to press the convert button unti
     applyLanguage('en');
     assert.equal(hint.textContent, 'Press Encode & show to convert the text you entered.');
   } finally { dom.restore(); }
+});
+
+test('editing a converted value discards the old result once and undo still prompts reconversion', () => {
+  const dom = installDOM();
+  try {
+    const input = el('textarea');
+    const hint = el('p');
+    dom.doc.body.append(input, hint);
+    let discarded = 0;
+    const markConverted = bindConvertHint(input, el('div'), hint, 'decode.convert_hint', () => { discarded++; });
+    input.value = '.-';
+    markConverted();
+    input.dispatchEvent(new Event('input'));
+    assert.equal(discarded, 0);
+    for (const value of ['-', '', '.-']) {
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      assert.equal(discarded, 1);
+      assert.equal(hint.textContent, value ? DICTIONARIES.ja['decode.convert_hint'] : '');
+    }
+    applyLanguage('en');
+    assert.equal(hint.textContent, DICTIONARIES.en['decode.convert_hint']);
+    for (const lang of ['ja', 'en']) {
+      assert.ok(DICTIONARIES[lang]['decode.hint'].includes('/'));
+      assert.ok(DICTIONARIES[lang]['decode.convert_hint'].includes('Enter'));
+    }
+    markConverted();
+    assert.equal(hint.textContent, '');
+  } finally { dom.restore(); }
+});
+
+test('manual playback tracks detail rows across skipped letter and word gaps in both directions', () => {
+  const restore = override({ matchMedia: () => ({ matches: false }), requestAnimationFrame: () => 1, cancelAnimationFrame: () => {} });
+  try {
+    const animator = createAnimator({ clear() {}, highlight() {}, setCurrent() {}, scrollToCode() {} });
+    const { events } = timeline('. - / .-');
+    const rows = playbackRows(events);
+    const selected = [];
+    animator.play(events, { onStep(event, index) { selected.push(rows[index]); } }, { now: () => 0, stop() {} });
+    for (const direction of [1, 1, 1, -1, -1, -1]) animator.step(direction);
+    assert.deepEqual(selected, [0, 1, 2, 2, 2, 1, 0]);
+    animator.reset();
+  } finally { restore(); }
 });
 
 test('voicing strokes override node and edge styles with an unfilled 2px line and the normal or highlighted text color', () => {

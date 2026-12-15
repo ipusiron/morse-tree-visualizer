@@ -17,9 +17,17 @@ export function initDecodeTab() {
   let canonical = '';
   let rows = [];
   let rendered = false;
-  const run = bindPlayback(document.getElementById('decode-playback'), animator, () => canonical, () => rows);
+  const { run, reset } = bindPlayback(document.getElementById('decode-playback'), animator, () => canonical, () => rows);
   bindShareButton(document.getElementById('decodeShare'), morseInput, 'morse');
-  const markConverted = bindConvertHint(morseInput, errorDiv, document.getElementById('decodeHint'), 'decode.hint');
+  const markConverted = bindConvertHint(morseInput, errorDiv, document.getElementById('decodeHint'), 'decode.convert_hint', clearConversion);
+
+  function clearConversion() {
+    reset();
+    rendered = false;
+    canonical = '';
+    rows = [];
+    resultDiv.replaceChildren();
+  }
 
   function follow() {
     animator.stop();
@@ -48,12 +56,10 @@ export function initDecodeTab() {
   }));
 
   function convert(autoplay = true) {
-    animator.stop();
+    clearConversion();
     rendered = true;
-    canonical = '';
     markConverted();
     setMessage(errorDiv, null);
-    resultDiv.replaceChildren();
     const result = decode(morseInput.value);
     if (!result.ok) {
       if (result.unknown) setMessage(errorDiv, 'error.unknown_symbols', { list: describeChars(result.unknown) });

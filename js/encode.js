@@ -16,18 +16,24 @@ export function initEncodeTab() {
   let canonical = '';
   let rows = [];
   let rendered = false;
-  const run = bindPlayback(document.getElementById('encode-playback'), animator, () => canonical, () => rows);
+  const { run, reset } = bindPlayback(document.getElementById('encode-playback'), animator, () => canonical, () => rows);
   bindSettings();
   bindShareButton(document.getElementById('encodeShare'), inputText, 'text');
-  const markConverted = bindConvertHint(inputText, errorDiv, document.getElementById('encodeHint'), 'encode.hint');
+  const markConverted = bindConvertHint(inputText, errorDiv, document.getElementById('encodeHint'), 'encode.hint', clearConversion);
+
+  function clearConversion() {
+    reset();
+    rendered = false;
+    canonical = '';
+    rows = [];
+    resultDiv.replaceChildren();
+  }
 
   function convert(autoplay = true) {
-    animator.stop();
+    clearConversion();
     rendered = true;
     markConverted();
     setMessage(errorDiv, null);
-    resultDiv.replaceChildren();
-    canonical = '';
     const result = encode(inputText.value, settings.notation);
     if (!result.ok) {
       if (result.unknownProsign) setMessage(errorDiv, 'prosign.unknown', { label: result.unknownProsign });

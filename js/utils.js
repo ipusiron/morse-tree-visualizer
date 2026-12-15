@@ -46,9 +46,13 @@ export function bindShareButton(button, input, kind) {
 
 // 入力を変えたあとは前のエラーと結果が古いままなので、エラーを消して変換ボタンを押すように促す。
 // 戻り値は変換したときに呼ぶ関数で、変換した入力を覚えて案内を消す。
-export function bindConvertHint(input, error, hint, key) {
+export function bindConvertHint(input, error, hint, key, invalidate) {
   let converted = null;
   const update = event => {
+    if (invalidate && converted !== null && input.value !== converted) {
+      converted = null;
+      invalidate();
+    }
     if (event?.isComposing) return;
     setMessage(error, null);
     setMessage(hint, input.value.trim() && input.value !== converted ? key : null);
@@ -166,6 +170,15 @@ function bindSpeedHelp(host, speed) {
   document.addEventListener('tab-switch', () => { pinned = false; show(false); });
 }
 
+// Manual stepping can skip gaps or move backwards, so derive the row from the event index.
+export function playbackRows(events) {
+  let row = 0;
+  return events.map(event => {
+    if (event.type === 'letterGap' || event.type === 'wordGap') row++;
+    return row;
+  });
+}
+
 export function bindPlayback(host, animator, getCanonical, getRows = () => []) {
   let paused = false;
   let generation = 0;
@@ -197,14 +210,16 @@ export function bindPlayback(host, animator, getCanonical, getRows = () => []) {
   const pause = host.querySelector('[data-action="pause"]');
   async function run() {
     if (host.closest('[hidden]')) return;
+    const canonical = getCanonical();
+    if (!canonical) return;
     const ticket = ++generation;
     animator.stop();
     paused = false;
     pause.textContent = t('anim.pause');
     const rows = getRows();
     rows.forEach(row => { row.classList.remove('current'); row.removeAttribute('aria-current'); });
-    let charIndex = 0;
-    const plan = timeline(getCanonical(), settings);
+    const plan = timeline(canonical, settings);
+    const rowIndexes = playbackRows(plan.events);
     const ready = settings.sound && navigator.userActivation.isActive && await audio.ensureContext();
     if (ticket !== generation || host.closest('[hidden]')) return;
     const tones = plan.events.filter(e => e.on).map(e => ({ startMs: e.startMs, endMs: e.startMs + e.ms, code: e.code }));
@@ -218,9 +233,9 @@ export function bindPlayback(host, animator, getCanonical, getRows = () => []) {
     const clock = ready ? { now: () => (audio.currentTime - origin) * 1000,
       pause: () => audio.stop(), stop: () => audio.stop(), resume: reserve } : undefined;
     if (ready) reserve();
-    animator.play(plan.events, { onStep(event) {
+    animator.play(plan.events, { onStep(event, index) {
       lamp.classList.toggle('is-on', Boolean(settings.lamp && event.on && !reduced.matches));
-      if (event.type === 'letterGap' || event.type === 'wordGap') charIndex++;
+      const charIndex = rowIndexes[index];
       rows.forEach((row, i) => {
         row.classList.toggle('current', i === charIndex);
         if (i === charIndex) row.setAttribute('aria-current', 'true');
@@ -285,5 +300,5 @@ export function bindPlayback(host, animator, getCanonical, getRows = () => []) {
       pause.textContent = t('anim.resume');
     }
   });
-  return run;
+  return { run, reset() { stopPlayback(); animator.reset(); } };
 }
