@@ -70,7 +70,7 @@ export function initStudyMode() {
   }
   renderManualOptions();
   function showManual({ preserveView = false } = {}) {
-    if (!preserveView) animator.stop();
+    if (!preserveView) reset();
     resultManual.replaceChildren();
     const entry = manualEntries.find(e => e.char === select.value);
     if (!entry) return;
@@ -86,7 +86,8 @@ export function initStudyMode() {
     if (entry.code.length > 6) resultManual.append(el('p', {}, t('tree.outside', { n: entry.code.length })));
   }
   select.addEventListener('change', showManual);
-  bindPlayback(document.getElementById('study-playback'), animator, () => manualEntries.find(e => e.char === select.value)?.code || '');
+  const { reset } = bindPlayback(document.getElementById('study-playback'), animator,
+    () => manualEntries.find(e => e.char === select.value)?.code || '');
 
   // セッション内のランダム出題と成績。
   const randomBtn = document.getElementById('randomQuizBtn');
